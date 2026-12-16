@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 import ssl
+import urllib.error
 from http.client import HTTPResponse
 from pathlib import Path
 from typing import Any
@@ -602,6 +603,35 @@ class TestRun:
         parsed = json.loads(stdout.strip())
         assert parsed["error"]["code"] == -32000
         assert "OSError" in parsed["error"]["message"]
+
+    def test_url_error_reports_reason(self) -> None:
+        reason = "Tunnel connection failed: 502 Bad Gateway"
+        stdout, _ = self._run_with_stdin(
+            [json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call"})],
+            urllib.error.URLError(reason),
+        )
+        parsed = json.loads(stdout.strip())
+        assert parsed["error"]["code"] == -32000
+        assert parsed["error"]["message"] == f"HTTP MCP request failed: URLError: {reason}"
+
+    def test_url_error_reports_exception_reason(self) -> None:
+        reason = ssl.SSLCertVerificationError(1, "certificate verify failed: self-signed certificate")
+        stdout, _ = self._run_with_stdin(
+            [json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call"})],
+            urllib.error.URLError(reason),
+        )
+        parsed = json.loads(stdout.strip())
+        assert parsed["error"]["code"] == -32000
+        assert "URLError" in parsed["error"]["message"]
+        assert "certificate verify failed: self-signed certificate" in parsed["error"]["message"]
+
+    def test_notification_url_error_logs_reason(self) -> None:
+        reason = "Tunnel connection failed: 502 Bad Gateway"
+        _, stderr = self._run_with_stdin(
+            [json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"})],
+            urllib.error.URLError(reason),
+        )
+        assert f"notification forwarding failed: URLError: {reason}" in stderr
 
     def test_empty_lines_skipped(self) -> None:
         resp = _make_response('{"jsonrpc":"2.0","id":1,"result":{}}')
