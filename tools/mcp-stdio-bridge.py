@@ -339,6 +339,8 @@ def run(argv: list[str] | None = None) -> None:
                 http_post(cfg, msg, state)
             except HttpMcpError as e:
                 print(f"notification forwarding failed: HTTP {e.status}", file=sys.stderr)
+            except urllib.error.URLError as e:
+                print(f"notification forwarding failed: URLError: {e.reason}", file=sys.stderr)
             except Exception as e:
                 print(f"notification forwarding failed: {type(e).__name__}", file=sys.stderr)
             continue
@@ -350,6 +352,9 @@ def run(argv: list[str] | None = None) -> None:
             continue
         except RuntimeError as e:
             write_jsonrpc_error(msg["id"], -32000, f"HTTP MCP request failed: {e}")
+            continue
+        except urllib.error.URLError as e:
+            write_jsonrpc_error(msg["id"], -32000, f"HTTP MCP request failed: URLError: {e.reason}")
             continue
         except Exception as e:
             write_jsonrpc_error(msg["id"], -32000, f"HTTP MCP request failed: {type(e).__name__}")
